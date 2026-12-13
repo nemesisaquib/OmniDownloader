@@ -23,6 +23,14 @@
   "build": {
     "appId": "com.omni.downloadmanager",
     "productName": "OmniDownloader",
+    "files": [
+      "**/*",
+      "!release{,/**/*}",
+      "!dist{,/**/*}",
+      "!*.log",
+      "!*.zip",
+      "!sync.js"
+    ],
     "win": {
       "icon": "assets/icon.ico",
       "target": "portable",
