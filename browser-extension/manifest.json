@@ -1,0 +1,43 @@
+{
+  "manifest_version": 3,
+  "name": "OmniDownloader IDM-Style Interceptor",
+  "version": "2.0.0",
+  "description": "Seamless real-time browser download interception and multi-threaded acceleration for OmniDownloader.",
+  "permissions": [
+    "downloads",
+    "contextMenus",
+    "storage",
+    "notifications",
+    "cookies",
+    "tabs"
+  ],
+  "host_permissions": [
+    "http://127.0.0.1:9669/*",
+    "http://localhost:9669/*",
+    "<all_urls>"
+  ],
+  "background": {
+    "service_worker": "background.js"
+  },
+  "content_scripts": [
+    {
+      "matches": ["<all_urls>"],
+      "js": ["content.js"],
+      "run_at": "document_start"
+    }
+  ],
+  "action": {
+    "default_popup": "popup.html",
+    "default_title": "OmniDownloader Integration",
+    "default_icon": {
+      "16": "icon16.png",
+      "48": "icon48.png",
+      "128": "icon128.png"
+    }
+  },
+  "icons": {
+    "16": "icon16.png",
+    "48": "icon48.png",
+    "128": "icon128.png"
+  }
+}

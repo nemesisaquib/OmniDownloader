@@ -1,0 +1,596 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>OmniDownloader</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <div class="app-container">
+    <!-- Sidebar -->
+    <aside class="sidebar">
+      <div class="brand">
+        <div class="brand-icon">
+          <img src="assets/icon-64.png" alt="OmniDownloader" width="30" height="30" style="display:block;width:100%;height:100%;object-fit:contain;">
+        </div>
+        <div class="brand-text">
+          <h2>OmniDownloader</h2>
+          <span>Download Manager</span>
+        </div>
+      </div>
+
+      <nav class="nav-section">
+        <div class="section-title">Queue</div>
+        <button class="nav-item active" data-filter="all">
+          <span class="icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M3 7v10a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-6l-2-2H5a2 2 0 0 0-2 2z"></path></svg></span>
+          <span class="label">All Downloads</span>
+          <span class="badge" id="badge-all">0</span>
+        </button>
+        <button class="nav-item" data-filter="downloading">
+          <span class="icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M12 3v12"></path><polyline points="7 10 12 15 17 10"></polyline><path d="M5 21h14"></path></svg></span>
+          <span class="label">Active</span>
+          <span class="badge" id="badge-downloading">0</span>
+        </button>
+        <button class="nav-item" data-filter="completed">
+          <span class="icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><polyline points="20 6 9 17 4 12"></polyline></svg></span>
+          <span class="label">Completed</span>
+          <span class="badge" id="badge-completed">0</span>
+        </button>
+        <button class="nav-item" data-filter="paused">
+          <span class="icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><rect x="6" y="4" width="4" height="16"></rect><rect x="14" y="4" width="4" height="16"></rect></svg></span>
+          <span class="label">Paused</span>
+          <span class="badge" id="badge-paused">0</span>
+        </button>
+        <button class="nav-item" data-filter="error">
+          <span class="icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><circle cx="12" cy="12" r="9"></circle><line x1="12" y1="8" x2="12" y2="12"></line><line x1="12" y1="16" x2="12.01" y2="16"></line></svg></span>
+          <span class="label">Failed</span>
+          <span class="badge" id="badge-error">0</span>
+        </button>
+
+        <div class="section-title">Categories</div>
+        <button class="nav-item" data-category="program">
+          <span class="icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><rect x="3" y="4" width="18" height="12" rx="2"></rect><line x1="8" y1="20" x2="16" y2="20"></line><line x1="12" y1="16" x2="12" y2="20"></line></svg></span>
+          <span class="label">Programs</span>
+        </button>
+        <button class="nav-item" data-category="archive">
+          <span class="icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><polyline points="21 8 21 21 3 21 3 8"></polyline><rect x="1" y="3" width="22" height="5"></rect><line x1="10" y1="12" x2="14" y2="12"></line></svg></span>
+          <span class="label">Compressed</span>
+        </button>
+        <button class="nav-item" data-category="video">
+          <span class="icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><rect x="2" y="4" width="20" height="16" rx="2"></rect><polygon points="10 9 16 12 10 15 10 9"></polygon></svg></span>
+          <span class="label">Videos</span>
+        </button>
+        <button class="nav-item" data-category="audio">
+          <span class="icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M9 18V5l12-2v13"></path><circle cx="6" cy="18" r="3"></circle><circle cx="18" cy="16" r="3"></circle></svg></span>
+          <span class="label">Music</span>
+        </button>
+        <button class="nav-item" data-category="document">
+          <span class="icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path><polyline points="14 2 14 8 20 8"></polyline><line x1="16" y1="13" x2="8" y2="13"></line><line x1="16" y1="17" x2="8" y2="17"></line></svg></span>
+          <span class="label">Documents</span>
+        </button>
+        <button class="nav-item" data-category="torrent">
+          <span class="icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><circle cx="12" cy="12" r="9"></circle><path d="M8 12l4 4 4-4"></path><path d="M12 8v8"></path></svg></span>
+          <span class="label">Torrents</span>
+        </button>
+        <button class="nav-item" data-category="other">
+          <span class="icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M13 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"></path><polyline points="13 2 13 9 20 9"></polyline></svg></span>
+          <span class="label">Other</span>
+        </button>
+      </nav>
+
+      <div class="sidebar-footer">
+        <div class="speed-panel">
+          <div class="speed-label">Total Speed</div>
+          <div class="speed-val" id="global-speed">0 B/s</div>
+          <div class="speed-indicator" id="extension-status-row">
+            <span class="status-dot" id="extension-status-dot"></span>
+            <span id="extension-status-text">Listening on :9669</span>
+          </div>
+          <div class="net-pool-panel" id="net-pool-panel">
+            <div class="net-pool-header">
+              <span>Adapters</span>
+              <span class="net-pool-mode" id="net-pool-mode">Auto</span>
+            </div>
+            <div class="net-pool-list" id="network-interfaces-list">
+              <div class="net-chip"><span class="net-name dim">Scanning adapters...</span></div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </aside>
+
+    <!-- Main Content -->
+    <main class="main-content">
+      <!-- Header Toolbar -->
+      <header class="toolbar">
+        <div class="toolbar-left">
+          <button class="btn btn-primary" id="btn-open-modal" title="Add URL or Magnet (Ctrl+N)">
+            <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.4">
+              <line x1="12" y1="5" x2="12" y2="19"></line>
+              <line x1="5" y1="12" x2="19" y2="12"></line>
+            </svg>
+            <span>Add URL</span>
+          </button>
+          <button class="btn btn-secondary" id="btn-open-torrent" title="Open a .torrent file">
+            <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2">
+              <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path>
+              <polyline points="14 2 14 8 20 8"></polyline>
+            </svg>
+            <span>Open .torrent</span>
+          </button>
+          <button class="btn btn-secondary" id="btn-resume-all" title="Resume All Paused/Failed">
+            <svg viewBox="0 0 24 24" width="14" height="14" fill="currentColor">
+              <polygon points="5 3 19 12 5 21 5 3"></polygon>
+            </svg>
+            <span>Resume All</span>
+          </button>
+          <button class="btn btn-secondary" id="btn-pause-all" title="Pause All Active">
+            <svg viewBox="0 0 24 24" width="14" height="14" fill="currentColor">
+              <rect x="6" y="4" width="4" height="16"></rect>
+              <rect x="14" y="4" width="4" height="16"></rect>
+            </svg>
+            <span>Pause All</span>
+          </button>
+          <button class="btn btn-secondary" id="btn-clear-completed" title="Remove completed entries from list">
+            <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2">
+              <polyline points="20 6 9 17 4 12"></polyline>
+            </svg>
+            <span>Clear Completed</span>
+          </button>
+          <button class="btn btn-secondary" id="btn-open-settings" title="Preferences">
+            <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <circle cx="12" cy="12" r="3"></circle>
+              <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h.01a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v.01a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"></path>
+            </svg>
+            <span>Settings</span>
+          </button>
+          <button class="btn btn-danger" id="btn-delete-selected" style="display: none;" title="Delete Selected">
+            <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2">
+              <polyline points="3 6 5 6 21 6"></polyline>
+              <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path>
+            </svg>
+            <span>Delete (<span id="selected-count">0</span>)</span>
+          </button>
+        </div>
+
+        <div class="toolbar-right">
+          <button class="btn btn-secondary btn-icon-only" id="btn-toggle-theme" title="Switch Light / Dark Theme">
+            <svg id="theme-icon-sun" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2">
+              <circle cx="12" cy="12" r="5"></circle>
+              <line x1="12" y1="1" x2="12" y2="3"></line><line x1="12" y1="21" x2="12" y2="23"></line>
+              <line x1="4.22" y1="4.22" x2="5.64" y2="5.64"></line><line x1="18.36" y1="18.36" x2="19.78" y2="19.78"></line>
+              <line x1="1" y1="12" x2="3" y2="12"></line><line x1="21" y1="12" x2="23" y2="12"></line>
+              <line x1="4.22" y1="19.78" x2="5.64" y2="18.36"></line><line x1="18.36" y1="5.64" x2="19.78" y2="4.22"></line>
+            </svg>
+            <svg id="theme-icon-moon" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" style="display:none;">
+              <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path>
+            </svg>
+          </button>
+          <div class="search-box">
+            <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2">
+              <circle cx="11" cy="11" r="8"></circle>
+              <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
+            </svg>
+            <input type="text" id="search-input" placeholder="Filter by file name...">
+          </div>
+        </div>
+      </header>
+
+      <!-- Downloads List -->
+      <section class="downloads-container">
+        <div class="list-header">
+          <div class="col col-check">
+            <input type="checkbox" id="check-select-all" title="Select / Deselect All">
+          </div>
+          <div class="col col-file">File Name</div>
+          <div class="col col-size">Size</div>
+          <div class="col col-status">Status / Speed</div>
+          <div class="col col-eta">ETA</div>
+          <div class="col col-progress">Progress</div>
+          <div class="col col-actions">Actions</div>
+        </div>
+
+        <div class="downloads-list" id="downloads-list">
+          <div class="empty-state" id="empty-state">
+            <div class="empty-icon">
+              <svg viewBox="0 0 24 24" width="32" height="32" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
+                <polyline points="7 10 12 15 17 10"></polyline>
+                <line x1="12" y1="15" x2="12" y2="3"></line>
+              </svg>
+            </div>
+            <h3>No downloads in queue</h3>
+            <p>Click Add URL or download a file from your browser.</p>
+          </div>
+        </div>
+      </section>
+
+      <!-- Footer Bar -->
+      <footer class="status-bar">
+        <div class="status-left">
+          <span id="status-task-count">0 downloads</span>
+          <span class="divider">|</span>
+          <span id="status-destination">Ready</span>
+        </div>
+        <div class="status-right">
+          <span id="status-connections-info">Max Connections: 8</span>
+        </div>
+      </footer>
+    </main>
+  </div>
+
+  <!-- Row Context Menu -->
+  <div class="context-menu" id="row-context-menu">
+    <button class="ctx-item" data-action="open" id="ctx-open">Open File</button>
+    <button class="ctx-item" data-action="folder">Open Folder</button>
+    <button class="ctx-item" data-action="toggle" id="ctx-toggle">Pause / Resume</button>
+    <div class="ctx-sep"></div>
+    <button class="ctx-item" data-action="copy-url">Copy Download URL</button>
+    <button class="ctx-item" data-action="segments">Connection Details</button>
+    <div class="ctx-sep"></div>
+    <button class="ctx-item danger" data-action="delete">Delete...</button>
+  </div>
+
+  <!-- Download File Info Modal (Appears when browser intercepts) -->
+  <div class="modal-overlay" id="idm-modal-overlay">
+    <div class="modal idm-modal">
+      <div class="modal-header">
+        <div>
+          <h3>Download File Info</h3>
+          <span class="modal-subtitle">Confirm file name, folder, and connection count</span>
+        </div>
+        <button class="close-btn" id="idm-modal-close">&times;</button>
+      </div>
+      <div class="modal-body">
+        <div class="form-group">
+          <label for="idm-input-url">URL</label>
+          <div class="input-with-action">
+            <input type="text" id="idm-input-url" readonly class="mono-input">
+            <button class="btn btn-secondary" id="idm-btn-copy-url" title="Copy URL">Copy</button>
+          </div>
+        </div>
+
+        <div class="form-group">
+          <label for="idm-input-filename">File Name</label>
+          <input type="text" id="idm-input-filename" placeholder="filename.ext">
+        </div>
+
+        <div class="form-group">
+          <label>Category</label>
+          <div class="category-buttons" id="idm-category-buttons">
+            <button type="button" class="cat-pill active" data-cat="all">Auto</button>
+            <button type="button" class="cat-pill" data-cat="program">Programs</button>
+            <button type="button" class="cat-pill" data-cat="archive">Compressed</button>
+            <button type="button" class="cat-pill" data-cat="video">Videos</button>
+            <button type="button" class="cat-pill" data-cat="audio">Music</button>
+            <button type="button" class="cat-pill" data-cat="document">Documents</button>
+            <button type="button" class="cat-pill" data-cat="torrent">Torrents</button>
+          </div>
+        </div>
+
+        <div class="form-group">
+          <label for="idm-input-folder">Save To</label>
+          <div class="input-with-action">
+            <input type="text" id="idm-input-folder">
+            <button class="btn btn-secondary" id="idm-btn-browse-folder">Browse...</button>
+          </div>
+        </div>
+
+        <div class="idm-meta-box">
+          <div class="idm-meta-item">
+            <span class="meta-label">File Size</span>
+            <span class="meta-val highlight" id="idm-meta-size">Checking...</span>
+          </div>
+          <div class="idm-meta-item">
+            <span class="meta-label">Resume Support</span>
+            <span class="meta-val" id="idm-meta-range">Checking...</span>
+          </div>
+          <div class="idm-meta-item">
+            <span class="meta-label">Connections</span>
+            <select id="idm-select-threads" class="threads-select">
+              <option value="4">4</option>
+              <option value="8" selected>8</option>
+              <option value="16">16</option>
+              <option value="32">32</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="checkbox-group" id="idm-torrent-mode-row" style="display:none;">
+          <label class="checkbox-label">
+            <input type="checkbox" id="idm-check-as-torrent" checked>
+            <span>Download torrent contents (connect to peers instead of saving .torrent file)</span>
+          </label>
+        </div>
+
+        <div class="form-group" id="idm-torrent-files-group" style="display:none;">
+          <div class="torrent-files-header">
+            <label>Files in Torrent</label>
+            <button type="button" class="segments-btn" id="idm-btn-toggle-all-files">Select / Deselect All</button>
+          </div>
+          <div class="torrent-files-list" id="idm-torrent-files-list"></div>
+        </div>
+
+        <div class="checkbox-group">
+          <label class="checkbox-label">
+            <input type="checkbox" id="idm-check-dont-ask">
+            <span>Do not ask again (start browser downloads automatically)</span>
+          </label>
+        </div>
+      </div>
+      <div class="modal-footer idm-footer">
+        <button class="btn btn-secondary" id="idm-btn-cancel">Cancel</button>
+        <button class="btn btn-secondary" id="idm-btn-later">Download Later</button>
+        <button class="btn btn-primary" id="idm-btn-start">Start Download</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Manual Add Download Modal -->
+  <div class="modal-overlay" id="modal-overlay">
+    <div class="modal">
+      <div class="modal-header">
+        <h3>Add Download</h3>
+        <button class="close-btn" id="modal-close">&times;</button>
+      </div>
+      <div class="modal-body">
+        <div class="form-group">
+          <label for="input-url">URL, Magnet Link, or .torrent Path</label>
+          <div class="input-with-action">
+            <input type="text" id="input-url" placeholder="https://..., magnet:?xt=..., or C:\path\file.torrent" autofocus>
+            <button class="btn btn-secondary" id="btn-paste-clipboard" title="Paste from Clipboard">Paste</button>
+            <button class="btn btn-secondary" id="btn-pick-torrent-in-modal" title="Browse .torrent file">.torrent</button>
+          </div>
+          <div class="form-error" id="add-url-error"></div>
+        </div>
+
+        <div class="checkbox-group" id="add-as-torrent-row" style="display:none;">
+          <label class="checkbox-label">
+            <input type="checkbox" id="check-as-torrent" checked>
+            <span>Download torrent contents from peers</span>
+          </label>
+        </div>
+
+        <div class="form-group">
+          <label for="input-folder">Save Folder</label>
+          <div class="input-with-action">
+            <input type="text" id="input-folder" readonly>
+            <button class="btn btn-secondary" id="btn-browse-folder">Browse...</button>
+          </div>
+        </div>
+
+        <div class="form-row">
+          <div class="form-group half">
+            <label for="select-connections">Connections</label>
+            <select id="select-connections">
+              <option value="4">4</option>
+              <option value="8" selected>8</option>
+              <option value="16">16</option>
+              <option value="32">32</option>
+            </select>
+          </div>
+          <div class="form-group half checkbox-group">
+            <label class="checkbox-label">
+              <input type="checkbox" id="check-autostart" checked>
+              <span>Start immediately</span>
+            </label>
+          </div>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button class="btn btn-secondary" id="btn-modal-cancel">Cancel</button>
+        <button class="btn btn-primary" id="btn-modal-download">Start Download</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Settings Modal -->
+  <div class="modal-overlay" id="settings-modal-overlay">
+    <div class="modal settings-modal">
+      <div class="modal-header">
+        <h3>Preferences</h3>
+        <button class="close-btn" id="settings-modal-close">&times;</button>
+      </div>
+      <div class="modal-body">
+        <div class="setting-toggle-item">
+          <div>
+            <div class="setting-title">Appearance Theme</div>
+            <div class="setting-desc">Choose Light or Dark desktop theme.</div>
+          </div>
+          <select id="set-theme" class="compact-select">
+            <option value="light">Light</option>
+            <option value="dark">Dark</option>
+          </select>
+        </div>
+
+        <div class="setting-toggle-item">
+          <div>
+            <div class="setting-title">Default Connections Per File</div>
+            <div class="setting-desc">Number of parallel connections used for large range-supported files.</div>
+          </div>
+          <select id="set-connections" class="compact-select">
+            <option value="4">4</option>
+            <option value="8">8</option>
+            <option value="16">16</option>
+            <option value="32">32</option>
+          </select>
+        </div>
+
+        <div class="setting-toggle-item">
+          <div>
+            <div class="setting-title">Show Confirmation Dialog</div>
+            <div class="setting-desc">Ask for folder and file name before starting intercepted browser downloads.</div>
+          </div>
+          <label class="switch">
+            <input type="checkbox" id="set-prompt-dialog" checked>
+            <span class="slider"></span>
+          </label>
+        </div>
+
+        <div class="setting-toggle-item">
+          <div>
+            <div class="setting-title">Minimize to System Tray</div>
+            <div class="setting-desc">Keep running in the tray when closed so browser downloads stay active.</div>
+          </div>
+          <label class="switch">
+            <input type="checkbox" id="set-minimize-tray" checked>
+            <span class="slider"></span>
+          </label>
+        </div>
+
+        <div class="setting-toggle-item">
+          <div>
+            <div class="setting-title">Start with Windows</div>
+            <div class="setting-desc">Launch minimized to the system tray at sign-in.</div>
+          </div>
+          <label class="switch">
+            <input type="checkbox" id="set-start-windows">
+            <span class="slider"></span>
+          </label>
+        </div>
+
+        <div class="setting-toggle-item">
+          <div>
+            <div class="setting-title">Sort Downloads into Category Subfolders</div>
+            <div class="setting-desc">Place files into Programs, Compressed, Videos, Music, and Documents.</div>
+          </div>
+          <label class="switch">
+            <input type="checkbox" id="set-auto-categorize" checked>
+            <span class="slider"></span>
+          </label>
+        </div>
+
+        <div class="setting-toggle-item">
+          <div>
+            <div class="setting-title">Use All Active Network Adapters</div>
+            <div class="setting-desc">Distribute connections across available Wi-Fi, Ethernet, and USB adapters.</div>
+          </div>
+          <label class="switch">
+            <input type="checkbox" id="set-use-all-networks" checked>
+            <span class="slider"></span>
+          </label>
+        </div>
+
+        <div class="setting-toggle-item">
+          <div>
+            <div class="setting-title">Monitor Clipboard for File Links</div>
+            <div class="setting-desc">Prompt when copying a direct file URL to the clipboard.</div>
+          </div>
+          <label class="switch">
+            <input type="checkbox" id="set-watch-clipboard" checked>
+            <span class="slider"></span>
+          </label>
+        </div>
+
+        <div class="setting-toggle-item">
+          <div>
+            <div class="setting-title">Download .torrent Links as Torrent Contents</div>
+            <div class="setting-desc">Automatically fetch torrent files/peers when opening or intercepting a .torrent URL.</div>
+          </div>
+          <label class="switch">
+            <input type="checkbox" id="set-handle-torrent-urls" checked>
+            <span class="slider"></span>
+          </label>
+        </div>
+
+        <div class="setting-toggle-item">
+          <div>
+            <div class="setting-title">Keep Seeding After Torrent Completes</div>
+            <div class="setting-desc">Continue uploading to peers after a torrent reaches 100% (leave off to unlock files immediately).</div>
+          </div>
+          <label class="switch">
+            <input type="checkbox" id="set-seed-after-complete">
+            <span class="slider"></span>
+          </label>
+        </div>
+
+        <div class="setting-toggle-item">
+          <div>
+            <div class="setting-title">Windows .torrent &amp; magnet: Handler</div>
+            <div class="setting-desc" id="set-torrent-assoc-desc">Checking current Windows default...</div>
+          </div>
+          <div class="assoc-actions">
+            <button type="button" class="btn btn-secondary" id="set-btn-assoc-omni">Use OmniDownloader</button>
+            <button type="button" class="btn btn-secondary" id="set-btn-assoc-bt">Restore BitTorrent</button>
+          </div>
+        </div>
+
+        <div class="setting-toggle-item">
+          <div>
+            <div class="setting-title">Browser Extensions</div>
+            <div class="setting-desc">Copy extension folder path and open browser extension settings.</div>
+          </div>
+          <button type="button" class="btn btn-secondary" id="set-btn-browser-setup">Setup Browsers</button>
+        </div>
+
+        <div class="form-group" style="margin-top: 6px;">
+          <label for="set-default-folder">Default Download Folder</label>
+          <div class="input-with-action">
+            <input type="text" id="set-default-folder" readonly>
+            <button class="btn btn-secondary" id="set-btn-browse-folder">Browse...</button>
+          </div>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button class="btn btn-secondary" id="settings-btn-cancel">Cancel</button>
+        <button class="btn btn-primary" id="settings-btn-save">Save</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Segment Inspector Modal -->
+  <div class="modal-overlay" id="segment-modal-overlay">
+    <div class="modal segment-modal">
+      <div class="modal-header">
+        <h3 id="segment-modal-title">Connection Details</h3>
+        <button class="close-btn" id="segment-modal-close">&times;</button>
+      </div>
+      <div class="modal-body">
+        <div class="segment-meta">
+          <div><span class="dim">URL:</span> <span id="seg-url" class="mono text-truncate"></span></div>
+          <div><span class="dim">Size:</span> <span id="seg-size" class="mono"></span></div>
+          <div><span class="dim">Mode:</span> <span id="seg-accel" class="mono">Multi-Connection</span></div>
+        </div>
+        <div class="segment-grid" id="segment-grid"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Delete Confirmation Modal -->
+  <div class="modal-overlay" id="delete-modal-overlay">
+    <div class="modal delete-modal">
+      <div class="modal-header">
+        <div>
+          <h3>Delete Download</h3>
+          <span class="modal-subtitle">Confirm removal</span>
+        </div>
+        <button class="close-btn" id="del-modal-close">&times;</button>
+      </div>
+      <div class="modal-body">
+        <p class="delete-msg">Remove the selected download from the queue?</p>
+        <div class="delete-file-preview">
+          <div class="delete-file-icon" id="del-preview-icon"></div>
+          <div class="delete-file-info">
+            <div class="delete-file-name text-truncate" id="del-preview-name">filename.mp4</div>
+            <div class="delete-file-meta" id="del-preview-meta">0 B</div>
+            <div class="delete-file-path dim mono text-truncate" id="del-preview-path"></div>
+          </div>
+        </div>
+        <div class="checkbox-group" style="margin-top: 8px;">
+          <label class="checkbox-label delete-checkbox-label">
+            <input type="checkbox" id="del-check-disk">
+            <span class="delete-checkbox-text">Also delete file from disk</span>
+          </label>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button class="btn btn-secondary" id="del-btn-cancel">Cancel</button>
+        <button class="btn btn-danger" id="del-btn-confirm">Delete</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="renderer.js"></script>
+</body>
+</html>

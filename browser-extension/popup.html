@@ -1,0 +1,76 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>OmniDownloader Extension</title>
+  <link rel="stylesheet" href="popup.css">
+</head>
+<body>
+  <div class="popup-container">
+    <header class="header">
+      <div class="brand">
+        <div class="brand-icon">
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.5">
+            <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
+            <polyline points="7 10 12 15 17 10"></polyline>
+            <line x1="12" y1="15" x2="12" y2="3"></line>
+          </svg>
+        </div>
+        <div class="brand-info">
+          <h3>OmniDownloader</h3>
+          <span class="version">Browser Integration v2.0</span>
+        </div>
+      </div>
+    </header>
+
+    <div class="status-card" id="status-card">
+      <div class="status-indicator" id="status-dot"></div>
+      <div class="status-text">
+        <strong id="status-title">Checking connection...</strong>
+        <span id="status-desc">Probing 127.0.0.1:9669</span>
+      </div>
+    </div>
+
+    <div class="toggle-group">
+      <div class="toggle-info">
+        <label for="toggle-intercept" class="toggle-label">Auto-Intercept Downloads</label>
+        <span class="toggle-sub">Catch all browser download clicks</span>
+      </div>
+      <label class="switch">
+        <input type="checkbox" id="toggle-intercept" checked>
+        <span class="slider"></span>
+      </label>
+    </div>
+
+    <div class="toggle-group">
+      <div class="toggle-info">
+        <label for="toggle-intercept-all" class="toggle-label">Intercept All File Types</label>
+        <span class="toggle-sub">Catch every file instead of only archives/media</span>
+      </div>
+      <label class="switch">
+        <input type="checkbox" id="toggle-intercept-all" checked>
+        <span class="slider"></span>
+      </label>
+    </div>
+
+    <div class="divider"></div>
+
+    <div class="quick-download">
+      <label for="input-quick-url" class="field-label">Quick Download URL</label>
+      <div class="input-row">
+        <input type="text" id="input-quick-url" placeholder="Paste link here...">
+        <button id="btn-quick-download" class="btn btn-primary">Start</button>
+      </div>
+      <div class="quick-status" id="quick-status"></div>
+    </div>
+
+    <footer class="footer">
+      <button class="btn btn-secondary full-width" id="btn-launch-app">Open OmniDownloader App</button>
+      <span class="hint">Tip: Hold Alt while clicking any link to bypass</span>
+    </footer>
+  </div>
+
+  <script src="popup.js"></script>
+</body>
+</html>
