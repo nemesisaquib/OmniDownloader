@@ -13,8 +13,9 @@ function log(msg) {
   } catch (e) {}
 }
 
-// Windows Chromium sandbox privilege bypass
+// Windows Chromium sandbox privilege bypass & V8 heap guard
 app.commandLine.appendSwitch('no-sandbox');
+app.commandLine.appendSwitch('js-flags', '--max-old-space-size=1024 --expose-gc');
 
 log('App starting');
 
@@ -196,8 +197,42 @@ function createTray() {
   });
 }
 
-function createWindow() {
-  log('createWindow called');
+function applyLoginItemSettings(enable) {
+  const loginOpts = { openAtLogin: Boolean(enable), openAsHidden: true };
+  if (process.platform === 'win32') {
+    if (process.defaultApp && process.argv.length >= 2) {
+      loginOpts.path = process.execPath;
+      loginOpts.args = [path.resolve(process.argv[1]), '--hidden'];
+    } else {
+      loginOpts.args = ['--hidden'];
+    }
+  }
+  app.setLoginItemSettings(loginOpts);
+}
+
+function isHiddenStartupLaunch(argv) {
+  const args = Array.isArray(argv) ? argv : [];
+  if (args.includes('--hidden') || args.includes('--minimized') || args.includes('--tray')) {
+    return true;
+  }
+  try {
+    const loginDefault = app.getLoginItemSettings();
+    const loginHidden = process.platform === 'win32'
+      ? app.getLoginItemSettings({ args: ['--hidden'] })
+      : loginDefault;
+    return Boolean(
+      loginDefault.wasOpenedAtLogin ||
+      loginDefault.wasOpenedAsHidden ||
+      loginHidden.wasOpenedAtLogin ||
+      loginHidden.wasOpenedAsHidden
+    );
+  } catch (e) {
+    return false;
+  }
+}
+
+function createWindow(showOnCreate = true) {
+  log(`createWindow called (show=${showOnCreate})`);
   const settings = loadSettings();
   const isDark = settings.theme === 'dark';
 
@@ -215,7 +250,7 @@ function createWindow() {
       nodeIntegration: false
     },
     autoHideMenuBar: true,
-    show: true
+    show: Boolean(showOnCreate)
   });
 
   mainWindow.webContents.on('console-message', (e, level, msg, line, src) => {
@@ -293,7 +328,12 @@ function handleExternalArgs(commandLine) {
 
 app.on('second-instance', (event, commandLine) => {
   log(`Second instance launched: ${JSON.stringify(commandLine)}`);
-  if (mainWindow) {
+  const launchedHidden = Array.isArray(commandLine) && (
+    commandLine.includes('--hidden') ||
+    commandLine.includes('--minimized') ||
+    commandLine.includes('--tray')
+  );
+  if (mainWindow && !launchedHidden) {
     if (mainWindow.isMinimized()) mainWindow.restore();
     mainWindow.show();
     mainWindow.focus();
@@ -542,8 +582,12 @@ app.whenReady().then(() => {
   try {
     const initialSettings = loadSettings();
     const defaultDownloadPath = initialSettings.defaultFolder || app.getPath('downloads');
-    manager = new DownloadManager(defaultDownloadPath);
+    const appDataDir = app.getPath('userData');
+    manager = new DownloadManager(defaultDownloadPath, appDataDir);
     manager.useAllNetworks = initialSettings.useAllNetworks !== false;
+    if (initialSettings.autoStartWithWindows === true) {
+      applyLoginItemSettings(true);
+    }
 
     ipcMain.handle('add-download', async (event, options) => manager.addDownload(options));
     ipcMain.handle('probe-url', async (event, options) => manager.probeUrl(options));
@@ -595,7 +639,7 @@ app.whenReady().then(() => {
       return saved;
     });
     ipcMain.handle('set-login-item', (event, enable) => {
-      app.setLoginItemSettings({ openAtLogin: enable, openAsHidden: true });
+      applyLoginItemSettings(enable);
       return true;
     });
 
@@ -675,12 +719,14 @@ app.whenReady().then(() => {
       if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send('download-deleted', id);
     });
 
-    createWindow();
+    const hasExternalArg = process.argv.some(arg => arg && (arg.startsWith('omnidl://') || isMagnetUrl(arg) || isLocalTorrentFile(arg)));
+    const startHidden = !hasExternalArg && isHiddenStartupLaunch(process.argv);
+
+    createWindow(!startHidden);
     createTray();
     startLocalApiServer();
     startClipboardMonitor();
 
-    const hasExternalArg = process.argv.some(arg => arg && (arg.startsWith('omnidl://') || isMagnetUrl(arg) || isLocalTorrentFile(arg)));
     if (hasExternalArg && mainWindow) {
       mainWindow.webContents.once('did-finish-load', () => {
         handleExternalArgs(process.argv);

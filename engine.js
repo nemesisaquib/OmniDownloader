@@ -1409,15 +1409,72 @@ class DownloadItem extends EventEmitter {
 }
 
 class DownloadManager extends EventEmitter {
-  constructor(defaultDownloadFolder) {
+  constructor(defaultDownloadFolder, dataDir) {
     super();
     this.defaultFolder = defaultDownloadFolder || path.join(process.env.USERPROFILE || process.env.HOME || '.', 'Downloads');
+    this.dataDir = dataDir || this.defaultFolder;
     this.downloads = new Map();
     this.networkPool = new NetworkPool();
     this.useAllNetworks = true;
-    this.historyFile = path.join(this.defaultFolder, '.omni_download_history.json');
+    this.historyFile = path.join(this.dataDir, 'omni_download_history.json');
+    this.torrentsMetaDir = path.join(this.dataDir, 'torrents');
     this._lastPeriodicSaveAt = 0;
+    this._migrateLegacyData();
     this.loadHistory();
+  }
+
+  _migrateLegacyData() {
+    if (!this.dataDir || path.resolve(this.dataDir) === path.resolve(this.defaultFolder)) return;
+
+    const legacyHistoryFile = path.join(this.defaultFolder, '.omni_download_history.json');
+    const legacyTorrentsDir = path.join(this.defaultFolder, '.omni_torrents');
+
+    try {
+      if (!fs.existsSync(this.dataDir)) {
+        fs.mkdirSync(this.dataDir, { recursive: true });
+      }
+
+      if (fs.existsSync(legacyTorrentsDir)) {
+        const entries = fs.readdirSync(legacyTorrentsDir);
+        if (entries.length > 0) {
+          if (!fs.existsSync(this.torrentsMetaDir)) {
+            fs.mkdirSync(this.torrentsMetaDir, { recursive: true });
+          }
+          for (const entry of entries) {
+            const src = path.join(legacyTorrentsDir, entry);
+            const dst = path.join(this.torrentsMetaDir, entry);
+            if (!fs.existsSync(dst)) {
+              try {
+                fs.renameSync(src, dst);
+              } catch (e) {
+                fs.copyFileSync(src, dst);
+              }
+            }
+          }
+        }
+        try { fs.rmSync(legacyTorrentsDir, { recursive: true, force: true }); } catch (e) {}
+      }
+
+      if (fs.existsSync(legacyHistoryFile)) {
+        if (!fs.existsSync(this.historyFile)) {
+          try {
+            const raw = fs.readFileSync(legacyHistoryFile, 'utf8');
+            const parsed = JSON.parse(raw);
+            if (Array.isArray(parsed) && parsed.length > 0) {
+              for (const item of parsed) {
+                if (item && typeof item.torrentFilePath === 'string' && item.torrentFilePath.startsWith(legacyTorrentsDir)) {
+                  item.torrentFilePath = path.join(this.torrentsMetaDir, path.basename(item.torrentFilePath));
+                }
+              }
+              fs.writeFileSync(this.historyFile, JSON.stringify(parsed, null, 2), 'utf8');
+            }
+          } catch (e) {}
+        }
+        try { fs.unlinkSync(legacyHistoryFile); } catch (e) {}
+      }
+    } catch (e) {
+      console.error('Failed to migrate legacy OmniDownloader data:', e);
+    }
   }
 
   async getNetworkInterfaces() {
@@ -1458,7 +1515,7 @@ class DownloadManager extends EventEmitter {
             id: item.id,
             url: item.url,
             destFolder: item.destFolder || this.defaultFolder,
-            metaDir: path.join(this.defaultFolder, '.omni_torrents'),
+            metaDir: this.torrentsMetaDir,
             filename: item.filename,
             infoHash: item.infoHash,
             magnetURI: item.magnetURI,
@@ -1511,8 +1568,8 @@ class DownloadManager extends EventEmitter {
 
   saveHistory() {
     try {
-      if (!fs.existsSync(this.defaultFolder)) {
-        fs.mkdirSync(this.defaultFolder, { recursive: true });
+      if (!fs.existsSync(this.dataDir)) {
+        fs.mkdirSync(this.dataDir, { recursive: true });
       }
       const list = Array.from(this.downloads.values()).map(d => d.toJSON());
       fs.writeFileSync(this.historyFile, JSON.stringify(list, null, 2), 'utf8');
@@ -1581,7 +1638,7 @@ class DownloadManager extends EventEmitter {
       const tor = new TorrentItem({
         url: options.url,
         destFolder,
-        metaDir: path.join(this.defaultFolder, '.omni_torrents'),
+        metaDir: this.torrentsMetaDir,
         filename: options.filename,
         infoHash: options.infoHash,
         magnetURI: options.magnetURI,

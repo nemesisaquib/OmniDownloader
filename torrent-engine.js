@@ -24,6 +24,35 @@ let _wtModulePromise = null;
 let _parseTorrentPromise = null;
 let _sharedClient = null;
 let _clientInitPromise = null;
+let _clientIdleTimer = null;
+
+const MAX_TORRENT_CONNS = 55;
+const MAX_PARTIAL_PIECE_RAM_BYTES = 128 * 1024 * 1024; // 128 MB ceiling for in-flight partial pieces
+const TARGET_PARTIAL_PIECE_RAM_BYTES = 80 * 1024 * 1024; // Trim down to 80 MB when pruning stale pieces
+const STALE_PARTIAL_PIECE_MS = 45000;
+const MAX_TRACKED_PEERS_PER_TORRENT = 300;
+
+function cancelIdleClientCleanup() {
+  if (_clientIdleTimer) {
+    clearTimeout(_clientIdleTimer);
+    _clientIdleTimer = null;
+  }
+}
+
+function scheduleIdleClientCleanup(delayMs = 5000) {
+  cancelIdleClientCleanup();
+  _clientIdleTimer = setTimeout(() => {
+    _clientIdleTimer = null;
+    if (_sharedClient && !_sharedClient.destroyed && Array.isArray(_sharedClient.torrents) && _sharedClient.torrents.length === 0) {
+      destroyWebTorrentClient().then(() => {
+        if (typeof global.gc === 'function') {
+          try { global.gc(); } catch (e) {}
+        }
+      });
+    }
+  }, delayMs);
+  if (_clientIdleTimer.unref) _clientIdleTimer.unref();
+}
 
 async function getParseTorrent() {
   if (!_parseTorrentPromise) {
@@ -33,6 +62,7 @@ async function getParseTorrent() {
 }
 
 async function getWebTorrentClient() {
+  cancelIdleClientCleanup();
   if (_sharedClient && !_sharedClient.destroyed) {
     return _sharedClient;
   }
@@ -49,10 +79,10 @@ async function getWebTorrentClient() {
       utp: false,
       dht: true,
       tracker: true,
-      lsd: true,
+      lsd: false,
       webSeeds: true,
       utPex: true,
-      maxConns: 220,
+      maxConns: MAX_TORRENT_CONNS,
       downloadLimit: -1,
       uploadLimit: -1
     });
@@ -67,6 +97,7 @@ async function getWebTorrentClient() {
 }
 
 async function destroyWebTorrentClient() {
+  cancelIdleClientCleanup();
   if (_sharedClient && !_sharedClient.destroyed) {
     const c = _sharedClient;
     _sharedClient = null;
@@ -221,7 +252,10 @@ class TorrentItem extends EventEmitter {
     this.kind = 'torrent';
     this.url = options.url; // magnet URI, local .torrent path, or http .torrent URL
     this.destFolder = options.destFolder;
-    this.metaDir = options.metaDir || path.join(this.destFolder, '.omni_torrents');
+    const defaultMetaBase = process.env.APPDATA
+      ? path.join(process.env.APPDATA, 'omni-download-manager', 'torrents')
+      : path.join(this.destFolder, '.omni_torrents');
+    this.metaDir = options.metaDir || defaultMetaBase;
     this.filename = sanitizeTorrentName(options.filename || 'Fetching torrent metadata...');
     this.category = 'torrent';
     this.supportsRanges = true;
@@ -266,6 +300,7 @@ class TorrentItem extends EventEmitter {
     this._lastBitfieldSaveAt = 0;
     this._lastSwarmOptimizeAt = 0;
     this._lastDiscoveryBoostAt = 0;
+    this._lastMemPruneAt = 0;
   }
 
   toJSON() {
@@ -639,18 +674,26 @@ class TorrentItem extends EventEmitter {
     const selSet = Array.isArray(this.selectedFiles) ? new Set(this.selectedFiles) : null;
 
     if (Array.isArray(t.files) && t.files.length > 0) {
-      this.files = t.files.map((f, index) => {
-        const selected = selSet ? selSet.has(index) : true;
-        return {
+      const canReuse = Array.isArray(this.files) && this.files.length === t.files.length;
+      if (!canReuse) {
+        this.files = t.files.map((f, index) => ({
           index,
           name: f.name,
           path: f.path,
           length: f.length || 0,
           downloaded: f.downloaded || 0,
           progress: f.progress || 0,
-          selected
-        };
-      });
+          selected: selSet ? selSet.has(index) : true
+        }));
+      } else {
+        for (let index = 0; index < t.files.length; index++) {
+          const src = t.files[index];
+          const dst = this.files[index];
+          dst.downloaded = src.downloaded || 0;
+          dst.progress = src.progress || 0;
+          dst.selected = selSet ? selSet.has(index) : true;
+        }
+      }
 
       const activeFiles = this.files.filter(f => f.selected);
       const calcTotal = activeFiles.reduce((s, f) => s + f.length, 0);
@@ -780,12 +823,14 @@ class TorrentItem extends EventEmitter {
         }
       }
 
+      const useSequentialForLargePieces = Boolean(parsedMeta && parsedMeta.pieceLength >= 2 * 1024 * 1024);
       const addOpts = {
         path: this.destFolder,
-        strategy: 'rarest',
-        maxWebConns: 16,
-        uploads: 14,
-        noPeersIntervalTime: 10
+        strategy: useSequentialForLargePieces ? 'sequential' : 'rarest',
+        storeCacheSlots: this.seedAfterComplete ? 4 : 0,
+        maxWebConns: 8,
+        uploads: this.seedAfterComplete ? 8 : 4,
+        noPeersIntervalTime: 30
       };
       const existingAnnounce = parsedMeta && Array.isArray(parsedMeta.announce) ? parsedMeta.announce : [];
       if (existingAnnounce.length > 0 || (typeof torrentInput === 'string' && isMagnetUrl(torrentInput))) {
@@ -799,6 +844,10 @@ class TorrentItem extends EventEmitter {
 
       const torrent = client.add(torrentInput, addOpts);
       this._torrent = torrent;
+      // Drop raw .torrent buffer from TorrentItem once WebTorrent owns it and it's persisted on disk
+      if (this.torrentFilePath) {
+        this._pendingBuffer = null;
+      }
 
       torrent.on('wire', (wire) => {
         if (this._isPaused || this.status === 'canceled') return;
@@ -895,12 +944,28 @@ class TorrentItem extends EventEmitter {
     if (t && !this.seedAfterComplete) {
       this._torrent = null;
       try {
-        t.destroy({ destroyStore: false });
-      } catch (e) {}
+        t.destroy({ destroyStore: false }, () => {
+          scheduleIdleClientCleanup();
+        });
+      } catch (e) {
+        scheduleIdleClientCleanup();
+      }
     }
 
     this.emit('completed', this.toJSON());
     this.emit('status-changed', this.toJSON());
+  }
+
+  _estimateBufferedBytes(torrent) {
+    if (!torrent || !Array.isArray(torrent.pieces)) return 0;
+    let total = 0;
+    for (let i = 0; i < torrent.pieces.length; i++) {
+      const p = torrent.pieces[i];
+      if (p && p._buffer && !p._flushed) {
+        total += (p._buffered || 0) * 16384;
+      }
+    }
+    return total;
   }
 
   _primeWirePipeline(torrent, wire) {
@@ -913,20 +978,35 @@ class TorrentItem extends EventEmitter {
     const targetReqs = Math.min(reqq, 16);
     if (wire.requests && wire.requests.length >= targetReqs) return;
 
-    // Quickly seed initial block requests on newly unchoked peers instead of stalling on a 1-block slow-start
     const total = torrent.pieces.length;
-    const stride = Math.max(1, Math.floor(total / 256));
-    const startOffset = Math.floor(Math.random() * stride);
-    let attempts = 0;
+    const bufferedBytes = this._estimateBufferedBytes(torrent);
 
-    for (let idx = startOffset; idx < total && attempts < 120; idx += stride) {
+    // Pass 1: Complete already-started partial pieces first so they flush to disk and free RAM
+    for (let idx = 0; idx < total; idx++) {
+      if (wire.requests.length >= targetReqs) return;
+      const p = torrent.pieces[idx];
+      if (!p || !p._buffer || p._flushed || torrent.bitfield.get(idx)) continue;
+      if (wire.peerPieces && !wire.peerPieces.get(idx)) continue;
+      try {
+        while (wire.requests.length < targetReqs && torrent._request(wire, idx, false)) {
+          // fill pipeline on existing partial piece
+        }
+      } catch (e) {
+        return;
+      }
+    }
+
+    // Pass 2: Only start new pieces sequentially when buffered partial pieces stay within RAM budget
+    if (bufferedBytes >= MAX_PARTIAL_PIECE_RAM_BYTES) return;
+    let attempts = 0;
+    for (let idx = 0; idx < total && attempts < 64; idx++) {
       if (wire.requests.length >= targetReqs) break;
       if (!torrent.pieces[idx] || torrent.bitfield.get(idx)) continue;
       if (wire.peerPieces && !wire.peerPieces.get(idx)) continue;
       attempts++;
       try {
         while (wire.requests.length < targetReqs && torrent._request(wire, idx, false)) {
-          // fill pipeline up to targetReqs
+          // fill pipeline sequentially instead of scattering across 24k+ pieces
         }
       } catch (e) {
         break;
@@ -934,15 +1014,106 @@ class TorrentItem extends EventEmitter {
     }
   }
 
+  _enforceMemoryBudget(torrent) {
+    if (!torrent || !torrent.ready || torrent.destroyed || this._isPaused || this.status === 'canceled') return;
+    const now = Date.now();
+    if (now - this._lastMemPruneAt < 10000) return;
+    this._lastMemPruneAt = now;
+
+    // 1. Cap excess unconnected peers in WebTorrent's queue/map to stop socket & peer-object churn
+    if (torrent._peers && torrent._peers.size > MAX_TRACKED_PEERS_PER_TORRENT && Array.isArray(torrent._queue)) {
+      let toTrim = torrent._peers.size - MAX_TRACKED_PEERS_PER_TORRENT;
+      for (let i = torrent._queue.length - 1; i >= 0 && toTrim > 0; i--) {
+        const peer = torrent._queue[i];
+        if (!peer || (!peer.connected && !peer.conn)) {
+          torrent._queue.splice(i, 1);
+          if (peer) {
+            try { torrent.removePeer(peer); } catch (e) {}
+          }
+          toTrim--;
+        }
+      }
+    }
+
+    // 2. Evict stale partial pieces if buffered partial-piece RAM grows beyond budget
+    if (!Array.isArray(torrent.pieces)) return;
+    const inFlight = new Set();
+    if (Array.isArray(torrent.wires)) {
+      for (const w of torrent.wires) {
+        if (w && Array.isArray(w.requests)) {
+          for (const r of w.requests) {
+            if (r && typeof r.piece === 'number') inFlight.add(r.piece);
+          }
+        }
+      }
+    }
+
+    let totalBuffered = 0;
+    const evictable = [];
+    let PieceCtor = null;
+
+    for (let idx = 0; idx < torrent.pieces.length; idx++) {
+      const p = torrent.pieces[idx];
+      if (!p) continue;
+      if (!PieceCtor) PieceCtor = p.constructor;
+      if (!p._buffer || p._flushed) continue;
+
+      const bytes = (p._buffered || 0) * 16384;
+      totalBuffered += bytes;
+
+      if (p._omniLastBuffered !== p._buffered) {
+        p._omniLastBuffered = p._buffered;
+        p._omniTouchedAt = now;
+      } else if (!p._omniTouchedAt) {
+        p._omniTouchedAt = now;
+      }
+
+      if (!inFlight.has(idx) && bytes > 0) {
+        evictable.push({ idx, bytes, touchedAt: p._omniTouchedAt, length: p.length });
+      }
+    }
+
+    if (!PieceCtor || evictable.length === 0) return;
+
+    const overBudget = totalBuffered > MAX_PARTIAL_PIECE_RAM_BYTES;
+    const hasStaleOverSoftCap = totalBuffered > (48 * 1024 * 1024);
+    if (!overBudget && !hasStaleOverSoftCap) return;
+
+    // Oldest untouched partial pieces first
+    evictable.sort((a, b) => a.touchedAt - b.touchedAt);
+
+    let freed = 0;
+    for (const item of evictable) {
+      const isStale = (now - item.touchedAt) >= STALE_PARTIAL_PIECE_MS;
+      if (totalBuffered <= TARGET_PARTIAL_PIECE_RAM_BYTES && !isStale) break;
+      if (!overBudget && !isStale) break;
+
+      const cur = torrent.pieces[item.idx];
+      if (!cur || !cur._buffer || cur._flushed) continue;
+      torrent.pieces[item.idx] = new PieceCtor(item.length);
+      if (Array.isArray(torrent._reservations)) {
+        torrent._reservations[item.idx] = [];
+      }
+      totalBuffered -= item.bytes;
+      freed += item.bytes;
+    }
+
+    if (freed >= 32 * 1024 * 1024 && typeof global.gc === 'function') {
+      try { global.gc(); } catch (e) {}
+    }
+  }
+
   _optimizeSwarm() {
     const t = this._torrent;
     if (!t || !t.ready || t.destroyed || this._isPaused || this.status === 'canceled') return;
+    this._enforceMemoryBudget(t);
+
     const now = Date.now();
-    if (now - this._lastSwarmOptimizeAt < 8000) return;
+    if (now - this._lastSwarmOptimizeAt < 15000) return;
     this._lastSwarmOptimizeAt = now;
 
     // Replenish peers via DHT if swarm is thin
-    if (t.numPeers < 25 && t.discovery && (now - this._lastDiscoveryBoostAt >= 25000)) {
+    if (t.numPeers < 18 && t.discovery && (now - this._lastDiscoveryBoostAt >= 30000)) {
       this._lastDiscoveryBoostAt = now;
       try {
         if (t.discovery.dht && typeof t.discovery.dht.lookup === 'function') {
@@ -957,7 +1128,7 @@ class TorrentItem extends EventEmitter {
     // Recycle stagnant/choked peers when new peers are waiting in WebTorrent's dial queue
     const wires = Array.isArray(t.wires) ? t.wires : [];
     const queueLen = Array.isArray(t._queue) ? t._queue.length : 0;
-    if (queueLen === 0 || wires.length < 45) return;
+    if (queueLen === 0 || wires.length < 32) return;
 
     const candidates = [];
     for (const wire of wires) {
@@ -972,16 +1143,16 @@ class TorrentItem extends EventEmitter {
       wire._omniLastBytes = curBytes;
       wire._omniLastCheckedAt = now;
 
-      if (wire.peerChoking && ageMs >= 25000 && recentRate < 1024) {
+      if (wire.peerChoking && ageMs >= 30000 && recentRate < 1024) {
         candidates.push({ wire, score: ageMs });
-      } else if (ageMs >= 35000 && recentRate < 2048 && (typeof wire.downloadSpeed === 'function' ? wire.downloadSpeed() : 0) < 2048) {
+      } else if (ageMs >= 45000 && recentRate < 2048 && (typeof wire.downloadSpeed === 'function' ? wire.downloadSpeed() : 0) < 2048) {
         candidates.push({ wire, score: ageMs * 0.5 });
       }
     }
 
     if (candidates.length === 0) return;
     candidates.sort((a, b) => b.score - a.score);
-    const dropLimit = Math.min(8, queueLen, candidates.length);
+    const dropLimit = Math.min(4, queueLen, candidates.length);
     for (let i = 0; i < dropLimit; i++) {
       try { candidates[i].wire.destroy(); } catch (e) {}
     }
@@ -1039,10 +1210,15 @@ class TorrentItem extends EventEmitter {
           try {
             t.destroy({ destroyStore: false }, () => {
               this._destroyPromise = null;
+              scheduleIdleClientCleanup();
+              if (typeof global.gc === 'function') {
+                try { global.gc(); } catch (e) {}
+              }
               resolve();
             });
           } catch (e) {
             this._destroyPromise = null;
+            scheduleIdleClientCleanup();
             resolve();
           }
         });
@@ -1067,8 +1243,14 @@ class TorrentItem extends EventEmitter {
     this._torrent = null;
     if (t) {
       try {
-        t.destroy({ destroyStore: Boolean(deleteFile) });
-      } catch (e) {}
+        t.destroy({ destroyStore: Boolean(deleteFile) }, () => {
+          scheduleIdleClientCleanup();
+        });
+      } catch (e) {
+        scheduleIdleClientCleanup();
+      }
+    } else {
+      scheduleIdleClientCleanup();
     }
 
     if (deleteFile) {
